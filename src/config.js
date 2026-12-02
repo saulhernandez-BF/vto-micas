@@ -1,6 +1,6 @@
 // Configuración central. Todo lo ajustable vive aquí y es editable desde el panel de debug.
 import { PAIS } from './pais.js';
-export const VERSION = '0.9.21';
+export const VERSION = '0.9.22';
 // Hoja central de reportes (Apps Script › Implementar › App web). Vacío = sólo se guarda en la tablet.
 export const REMOTE_URL = 'https://script.google.com/macros/s/AKfycbyPvqpy4w7FGJdoeyv9uiuFAWJc5VqALXZBugLimZMUqeIU2FZ81lEhLA3s1xzhMQ4/exec';
 
@@ -136,10 +136,11 @@ const ALL_PRESETS = [
   { id: 'caleta', group: 'Fotoentintadas', name: 'Caleta', color: '#cde8fc', swatch: '#94C9F8', photo: 'cafe', density: 1, gradient: 0, mirror: 0 },
   { id: 'mermejita', group: 'Fotoentintadas', name: 'Mermejita', color: '#cfd8cd', swatch: '#97A894', photo: 'gris', density: 1, gradient: 0, mirror: 0 },
   { id: 'miramar', group: 'Fotoentintadas', name: 'Miramar', color: '#c7c9f2', swatch: '#898DE0', photo: 'gris', density: 1, gradient: 0, mirror: 0 },
-  // Chile · entintados (sin fotoentintado). Medidos de la foto de Zul (3 micas sobre pared blanca): mica ÷ pared.
-  { id: 'cl-naranja', group: 'Entintadas', name: 'Naranja', color: '#c18e5a', swatch: '#C8874A', density: 1, gradient: 0, mirror: 0 },
+  // Chile · entintados (sin fotoentintado). Medidos de fotos de Zul (mica sobre hoja/pared blanca): mica ÷ blanco.
+  // Naranja re-medida 2-dic (foto sobre hoja). 'cl-rojo' se muestra como "Rosa" (el id se conserva por los datos ya enviados).
+  { id: 'cl-naranja', group: 'Entintadas', name: 'Naranja', color: '#ddae6c', swatch: '#B4621E', density: 1, gradient: 0, mirror: 0 },
   { id: 'cl-azul', group: 'Entintadas', name: 'Azul', color: '#86aecc', swatch: '#6F9CC0', density: 1, gradient: 0, mirror: 0 },
-  { id: 'cl-rojo', group: 'Entintadas', name: 'Rojo', color: '#e38e9d', swatch: '#D7737F', density: 1, gradient: 0, mirror: 0 },
+  { id: 'cl-rojo', group: 'Entintadas', name: 'Rosa', color: '#e38e9d', swatch: '#D7737F', density: 1, gradient: 0, mirror: 0 },
 ];
 // Sólo las micas que se venden en el país (src/pais.js), en ese orden
 export const PRESETS = PAIS.presets.map((id) => ALL_PRESETS.find((p) => p.id === id)).filter(Boolean);
