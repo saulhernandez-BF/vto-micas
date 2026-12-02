@@ -70,7 +70,7 @@ Todo lo que cambia entre países vive en **`src/pais.js`**; el resto del código
 
 | | México | Chile |
 |---|---|---|
-| Micas | Polarizadas (Verde, Café, Gris, Azul) + Fotoentintadas (Azufre, Rosarito, Celestún, Caleta, Mermejita, Miramar) | Polarizadas (las mismas) + **Entintadas: Naranja, Azul, Rojo** |
+| Micas | Polarizadas (Verde, Café, Gris, Azul) + Fotoentintadas (Azufre, Rosarito, Celestún, Caleta, Mermejita, Miramar) | Polarizadas Verde, Café, Gris (sin Azul) + **Entintadas: Naranja, Azul, Rojo** |
 | Interior / Exterior | Sí (fotoentintado) | **No**: en Chile no hay fotoentintado, el switch no aparece |
 | Textos | "Para evitar el vampirazo" · "Enchula tus lentes y oscurécelos con la luz" | "Chao reflejos, hola nitidez" · "Dale color a tus lentes" |
 | Modelos | Los 110 del catálogo | Los 67 que se venden en Chile (`catalog/paises/cl.json`), con sus tallas |

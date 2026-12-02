@@ -19,7 +19,7 @@ export const PAISES = {
   },
   cl: {
     id: 'cl', nombre: 'Chile', tz: 'America/Santiago',
-    presets: ['pol-verde', 'pol-cafe', 'pol-gris', 'pol-azul', 'cl-naranja', 'cl-azul', 'cl-rojo'],
+    presets: ['pol-verde', 'pol-cafe', 'pol-gris', 'cl-naranja', 'cl-azul', 'cl-rojo'], // sin polarizada azul (no se vende en Chile)
     defaultPreset: 'cl-naranja',
     fotoentintado: false,          // en Chile sólo hay entintados: sin Interior / Exterior
     catalogo: 'catalog/paises/cl.json', // modelos que sí se venden en Chile (tools/catalogo/build_paises.py)
