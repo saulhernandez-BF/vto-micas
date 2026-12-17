@@ -27,11 +27,22 @@ export function isTest() {
   } catch { return !!q; }
 }
 
-/** Monitor de tablets: cada tablet con tienda (y que no sea de prueba) avisa a la hoja que está viva al arrancar y cada hora. */
+/**
+ * Monitor de tablets: cada tablet con tienda (y que no sea de prueba) avisa a la hoja que está viva al arrancar,
+ * cada 15 min y al volver a la pantalla (desbloqueo). Si la tablet se bloquea o Safari se va a segundo plano,
+ * el navegador congela la página: no hay avisos ni cámara. Por eso un hueco largo = tablet dormida o apagada.
+ */
 export function startHeartbeat(info) {
-  const beat = () => { if (getStore() && !isTest()) send('ping', info()); };
-  setTimeout(beat, 20000);
-  setInterval(beat, 60 * 60 * 1000);
+  let last = 0;
+  const beat = (force) => {
+    if (!getStore() || isTest()) return;
+    if (!force && Date.now() - last < 60000) return;
+    last = Date.now();
+    send('ping', info());
+  };
+  setTimeout(() => beat(true), 20000);
+  setInterval(() => beat(true), 15 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => beat(false), 5000); });
 }
 
 export function setStore(v) { try { localStorage.setItem(STORE_KEY, String(v || '').trim().toLowerCase()); } catch {} }

@@ -15,8 +15,13 @@ export class Analytics {
   constructor({ device = '' } = {}) {
     this.device = device;
     this.visits = [];
-    try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); this.visits = o.visits || []; this.sent = o.sent || 0; this.device = o.device || device || Math.random().toString(36).slice(2, 8); } catch {}
+    let fresh = false;
+    try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); this.visits = o.visits || []; this.sent = o.sent || 0; this.device = o.device || device; } catch {}
+    if (!this.device) { this.device = Math.random().toString(36).slice(2, 8); fresh = true; }
     this.sent ??= 0;
+    // El identificador se guarda de inmediato (antes sólo al guardar la primera visita: cada recarga sin visitas
+    // estrenaba identificador y el monitor se llenaba de "tablets" fantasma que parecían apagadas)
+    if (fresh) { this.dirty = true; this.save(); }
     this.cur = null; this.faceSince = null; this.dirty = false;
     setInterval(() => this.save(), 5000);
     setInterval(() => this.flush(), 10 * 60 * 1000);

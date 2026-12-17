@@ -14,7 +14,10 @@ const VISITAS = ['recibido', 'tienda', 'dispositivo', 'version', 'fecha', 'hora'
 const AJUSTES = ['recibido', 'tienda', 'modelo_id', 'modelo', 'talla', 'estado', 'tamano', 'altura_mm', 'puente_mm', 'reconoce', 'confunde_con', 'evidencia_med', 'evidencia_p10', 'pais'];
 // Monitor de tablets: hoja aparte "VTO Micas · Tablets" (una fila por tablet; su primera pestaña la lee el tablero)
 const TABLETS_ID = '1_X-7q8XGpsaimrAPqZM58dTzM24t5kl-JkE6b5dFnlg';
-const TABLETS = ['dispositivo', 'tienda', 'pais', 'version', 'primera_senal', 'ultima_senal', 'ultima_ms', 'camara', 'por_enviar', 'senales'];
+const TABLETS = ['dispositivo', 'tienda', 'pais', 'version', 'primera_senal', 'ultima_senal', 'ultima_ms', 'camara', 'por_enviar', 'senales',
+  // telemetría (v0.9.24): promedio desde el aviso anterior
+  'equipo', 'sistema', 'fps', 'ms', 'ligero_pct', 'luz_pct', 'movimiento_pct', 'rostro_pct', 'delegado', 'wakelock', 'cargas_24h'];
+const TELE = ['equipo', 'sistema', 'fps', 'ms', 'ligero', 'luz', 'movimiento', 'rostro', 'delegado', 'wakelock', 'cargas_24h'];
 const TZ = { mx: 'America/Mexico_City', cl: 'America/Santiago' };
 
 function sheet_(name, head) {
@@ -59,7 +62,8 @@ function doPost(e) {
       const ids = n > 1 ? sh.getRange(2, 1, n - 1, 1).getValues().map((r) => String(r[0])) : [];
       const i = ids.indexOf(dev), when = "'" + Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
       const prev = i >= 0 ? sh.getRange(i + 2, 1, 1, TABLETS.length).getValues()[0] : null;
-      const row = [dev, store, pais, d.version || '', prev ? "'" + prev[4] : when, when, now.getTime(), d.camara || '', Number(d.por_enviar) || 0, (prev ? Number(prev[9]) || 0 : 0) + 1];
+      const row = [dev, store, pais, d.version || '', prev ? "'" + prev[4] : when, when, now.getTime(), d.camara || '', Number(d.por_enviar) || 0, (prev ? Number(prev[9]) || 0 : 0) + 1]
+        .concat(TELE.map((k, j) => (d[k] === undefined || d[k] === '' ? (prev ? prev[10 + j] : '') : String(d[k]).slice(0, 40))));
       sh.getRange(i >= 0 ? i + 2 : n + 1, 1, 1, TABLETS.length).setValues([row]);
     }
     return out_({ ok: true });

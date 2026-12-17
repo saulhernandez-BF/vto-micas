@@ -624,6 +624,39 @@ function sourceSize() {
 
 // Movimiento de la cara en la imagen (tablet en mano): velocidad del centro de los ojos y cambio de escala,
 // en "anchos de ojos" por segundo. Alto ⇒ cuadros barridos: el detector de armazón conserva su estado.
+// Telemetría para el monitor de tablets (se resume y se reinicia en cada aviso): rendimiento real del equipo,
+// luz sobre la cara y movimiento (tablet en mano). Sin imágenes ni datos de personas.
+const tele = {
+  t0: performance.now(), frames: 0, lite: 0, work: 0, face: 0, lum: 0, mov: 0,
+  tick(work) {
+    if (app.kind !== 'camera' || document.visibilityState !== 'visible') return;
+    this.frames++; if (app.lite) this.lite++; this.work += work;
+    if (app.lm) { this.face++; this.lum += light.s.faceLum || 0; if (app.moving) this.mov++; }
+  },
+  take() {
+    const secs = (performance.now() - this.t0) / 1000, f = this.frames, pct = (a, b) => (b ? Math.round((100 * a) / b) : '');
+    const ua = navigator.userAgent, os = (ua.match(/OS (\d+)[_.](\d+)/) || []).slice(1, 3).join('.');
+    const sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+    const ipad = /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    const equipo = !ipad ? (/(Android)/.test(ua) ? 'Android' : 'otro') : sw === 768 && sh === 1024 ? (parseFloat(os) >= 16 ? 'iPad mini 5' : 'iPad mini 4/5')
+      : sw === 744 ? 'iPad mini 6/7' : `iPad ${sw}×${sh}`;
+    let cargas = 0;
+    try { cargas = JSON.parse(localStorage.getItem('vto-micas:cargas') || '[]').length; } catch {}
+    const o = { equipo, sistema: os ? (ipad ? 'iPadOS ' : '') + os : '', fps: f && secs > 5 ? Math.round((10 * f) / secs) / 10 : '',
+      ms: f ? Math.round(this.work / f) : '', ligero: pct(this.lite, f), luz: this.face ? Math.round((100 * this.lum) / this.face) : '',
+      movimiento: pct(this.mov, this.face), rostro: pct(this.face, f), delegado: tracker.delegate || '',
+      wakelock: !('wakeLock' in navigator) ? 'no soportado' : kiosk.lock ? 'activo' : 'inactivo', cargas_24h: cargas };
+    Object.assign(this, { t0: performance.now(), frames: 0, lite: 0, work: 0, face: 0, lum: 0, mov: 0 });
+    return o;
+  },
+};
+// Cargas de la página en 24 h (recargas de Safari por memoria, actualizaciones, reinicios)
+try {
+  const k = 'vto-micas:cargas', now = Date.now();
+  const l = JSON.parse(localStorage.getItem(k) || '[]').filter((t) => now - t < 864e5); l.push(now);
+  localStorage.setItem(k, JSON.stringify(l.slice(-200)));
+} catch {}
+
 function trackMotion(lm, s, now) {
   const O = [(lm[33][0] + lm[263][0]) / 2, (lm[33][1] + lm[263][1]) / 2];
   const p = app.mPrev;
@@ -785,6 +818,7 @@ function frame() {
   if (canCompare !== app.canCompare) { app.canCompare = canCompare; $('compare').classList.toggle('off', !canCompare); }
   renderer.draw(ctx, src, W, H, { cfg, B: app.B, light: light.s, shapes: app.shapes, tint, lite: app.lite, frameN: app.frameN, tintColor: tintColor(), alpha: app.tintA, polarized: isPolarized(PRESETS.find((p) => p.id === cfg.lens.preset)) });
   app.ms.render = performance.now() - t2;
+  tele.tick(app.ms.track + (app.ms.detectFull || 0) + app.ms.render);
 
   // Capa 3 · debug
   if (!app.before)
@@ -871,7 +905,7 @@ async function filterCountry(models, url) {
   if (new URLSearchParams(location.search).has('ajuste')) tuner.open();
   // Actualización silenciosa: si subiste una versión nueva, se recarga sola cuando no hay nadie enfrente
   // Monitor de tablets (hoja "VTO Micas · Tablets")
-  startHeartbeat(() => ({ device: analytics.device, version: VERSION, camara: app.kind === 'camera' && !app.paused ? 'sí' : 'no', por_enviar: Math.max(0, analytics.visits.length - analytics.sent) }));
+  startHeartbeat(() => ({ device: analytics.device, version: VERSION, camara: app.kind === 'camera' && !app.paused ? 'sí' : 'no', por_enviar: Math.max(0, analytics.visits.length - analytics.sent), ...tele.take() }));
   startUpdater(VERSION, () => !!app.idle || (app.kind === 'camera' && !app.lm && performance.now() - (app.lostSince ?? 0) > 30000));
 })();
 for (const id of ['mode-seg', 'uv']) $(id).addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $(id).click(); } });
