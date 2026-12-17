@@ -124,7 +124,7 @@ export class TemplateFitter {
     else if (!this.mmPerS) this.measureScale(B, lm, cfg);
     // Sólo se calibra con el armazón puesto (evidencia de puente/varillas): mientras la persona se cambia de
     // armazón no hay lentes en la cara y la calibración se iría a cualquier lado.
-    if (this.locked || !this.frontal || !det.bridgeOn) return;
+    if (this.locked || !this.frontal || !det.bridgeOn || det.moving) return; // en movimiento la imagen sale barrida
 
     // Evaluamos un tercio de la rejilla por frame (round-robin) para no gastar CPU
     const rimless = !!model.rimless;

@@ -96,6 +96,30 @@ export class LensDetector {
     return B.geo;
   }
 
+  /**
+   * Poca luz / contraluz: la cámara entrega la zona de los ojos oscura y con poco contraste, y los umbrales
+   * de contraste del aro (rimContrast, edgeContrast) son absolutos → el aro "desaparece". Estiramos el gris
+   * de la zona para que su rango útil (percentiles 2–98) ocupe ~70 % de la escala. Con buena luz el rango
+   * ya es amplio y la ganancia queda en 1 (no cambia nada). La ganancia se suaviza en el tiempo.
+   */
+  normalize(d) {
+    const g = this.gray, N = g.length;
+    if (!d.autoContrast) { this.cGain = 1; return; }
+    const hist = new Uint32Array(64);
+    for (let i = 0; i < N; i += 2) hist[Math.min(63, (g[i] * 64) | 0)]++;
+    const tot = Math.ceil(N / 2), lo = tot * 0.02, hi = tot * 0.98;
+    let acc = 0, p2 = 0, p98 = 1;
+    for (let b = 0; b < 64; b++) { acc += hist[b]; if (acc >= lo) { p2 = b / 64; break; } }
+    acc = 0;
+    for (let b = 0; b < 64; b++) { acc += hist[b]; if (acc >= hi) { p98 = (b + 1) / 64; break; } }
+    const target = clamp(0.7 / Math.max(0.05, p98 - p2), 1, d.maxContrastGain || 3);
+    this.cGain = this.cGain ? this.cGain + (target - this.cGain) * 0.2 : target;
+    this.cLow = p2;
+    if (this.cGain < 1.05) return;
+    const k = this.cGain, mid = (p2 + p98) / 2;
+    for (let i = 0; i < N; i++) g[i] = 0.5 + (g[i] - mid) * k;
+  }
+
   sample(x, y) {
     const w = this.pw, h = this.ph;
     let px = (x - this.roi.x) * this.sc - 0.5;
@@ -145,6 +169,7 @@ export class LensDetector {
     if (!this.gray || this.gray.length !== pw * ph) this.gray = new Float32Array(pw * ph);
     for (let i = 0, j = 0; i < this.gray.length; i++, j += 4)
       this.gray[i] = (0.299 * img[j] + 0.587 * img[j + 1] + 0.114 * img[j + 2]) / 255;
+    this.normalize(d);
 
     // Modo catálogo: contorno exacto del modelo, solo se ajusta altura y escala fina
     if (catalog) {
@@ -285,11 +310,13 @@ export class LensDetector {
     let isBest = true;
     if (autoPol) {
       this.polScore ||= { dark: 0, line: 0 };
-      this.polScore[pol] += (this.frameScore - this.polScore[pol]) * (1 - Math.exp(-(dt * 2) / 0.5));
+      // En movimiento (imagen barrida) la evidencia sólo sube: no apagamos la mica por un cuadro movido
+      if (!this.moving || this.frameScore > this.polScore[pol])
+        this.polScore[pol] += (this.frameScore - this.polScore[pol]) * (1 - Math.exp(-(dt * 2) / 0.5));
       this.bestPol = this.polScore.line > this.polScore.dark ? 'line' : 'dark';
       isBest = pol === this.bestPol;
       this.glassesScore = Math.max(this.polScore.dark, this.polScore.line);
-    } else this.glassesScore += (this.frameScore - this.glassesScore) * kf;
+    } else if (!this.moving || this.frameScore > this.glassesScore) this.glassesScore += (this.frameScore - this.glassesScore) * kf;
     if (!this.detected && this.glassesScore > d.glassesThreshold) this.detected = true;
     else if (this.detected && this.glassesScore < d.glassesThreshold * 0.7) this.detected = false;
 
@@ -304,7 +331,8 @@ export class LensDetector {
       const frames = dt * 30; // independiente del framerate
       for (const sd of this.sides) for (let i = 0; i < n; i++) {
         if (!sd.ok[i]) continue;
-        let a = 1 - Math.pow(1 - d.learnRate * sd.conf[i], frames);
+        // En movimiento se aprende 4× más lento (bordes barridos)
+        let a = 1 - Math.pow(1 - d.learnRate * sd.conf[i] * (this.moving ? 0.25 : 1), frames);
         if (sd.accConf[i] > 0.6 && Math.abs(sd.meas[i] - sd.acc[i]) > d.outlierTol) {
           // ¿Es un outlier aislado o la forma aprendida quedó mal (p. ej. pliegue de la ojera en los
           // primeros frames)? Si la medición discrepante es estable durante ~relearnFrames, la adoptamos.
@@ -365,7 +393,11 @@ export class LensDetector {
     if (!lm || !B) return;
     // Promedio en el tiempo (τ ≈ 0.9 s): un acetato translúcido da evidencia moderada pero CONSTANTE; una cara
     // sin lentes da picos sueltos. Promediar más tiempo separa mejor los dos casos.
-    this.bridge = (this.bridge ?? 0) + (this.frameEvidence(lm, B) - (this.bridge ?? 0)) * (1 - Math.exp(-dt / (d.frameTau || 0.5)));
+    // Cara en movimiento rápido (tablet en mano): la imagen sale barrida y la evidencia cae aunque el armazón
+    // siga ahí. En movimiento la evidencia sólo puede SUBIR (encender la mica), nunca bajar (apagarla).
+    const ev = Math.min(this.frameEvidence(lm, B), (d.frameOn || 3) * 2); // un cuadro raro no dispara el promedio
+    if (!this.moving || ev > (this.bridge ?? 0))
+      this.bridge = (this.bridge ?? 0) + (ev - (this.bridge ?? 0)) * (1 - Math.exp(-dt / (d.frameTau || 0.5)));
     // Con modelo elegido la persona ya nos dijo qué armazón trae: basta evidencia más débil
     const chosen = d.model === 'catalog' && this.catalogModel;
     const on = chosen ? d.frameOnModel : d.frameOn, off = chosen ? d.frameOffModel : d.frameOff;

@@ -262,6 +262,7 @@ function selectModel(id) {
 const matcher = new AutoMatcher();
 const tuner = new Tuner({ catalog, cfg, detector, matcher, app, selectModel: (id) => selectModel(id), selectSize: (t) => selectSize(t), openPicker: () => openPicker(), toast: (m) => toast(m) });
 window.__vto.matcher = matcher;
+window.__vto.basis = basis;
 function clearAuto() {
   if (detector.autoModel) { detector.autoModel = null; detector.reset(); }
   matcher.reset(); app.autoT = 0; app.noFrameSince = null;
@@ -621,6 +622,25 @@ function sourceSize() {
   return app.kind === 'image' ? [app.src.naturalWidth, app.src.naturalHeight] : [video.videoWidth, video.videoHeight];
 }
 
+// Movimiento de la cara en la imagen (tablet en mano): velocidad del centro de los ojos y cambio de escala,
+// en "anchos de ojos" por segundo. Alto ⇒ cuadros barridos: el detector de armazón conserva su estado.
+function trackMotion(lm, s, now) {
+  const O = [(lm[33][0] + lm[263][0]) / 2, (lm[33][1] + lm[263][1]) / 2];
+  const p = app.mPrev;
+  app.mPrev = { O, s, t: now };
+  app.Bt = app.B; app.trackT = now;
+  if (!p || now - p.t > 250 || now <= p.t) { app.motion = 0; app.vO = null; app.moving = false; return; }
+  const dt = (now - p.t) / 1000;
+  const vx = (O[0] - p.O[0]) / dt, vy = (O[1] - p.O[1]) / dt;
+  const v = (Math.hypot(vx, vy) + Math.abs(s - p.s) / dt * 1.5) / Math.max(20, s);
+  app.motion = v > (app.motion || 0) ? v : app.motion + (v - app.motion) * Math.min(1, dt / 0.25);
+  const a = Math.min(1, dt / 0.08);
+  app.vO = app.vO ? [app.vO[0] + (vx - app.vO[0]) * a, app.vO[1] + (vy - app.vO[1]) * a] : [vx, vy];
+  const d = cfg.detect;
+  if (!app.moving && app.motion > d.moveOn) app.moving = true;
+  else if (app.moving && app.motion < d.moveOff) app.moving = false;
+}
+
 function frame() {
   requestAnimationFrame(frame);
   if (!app.src) return;
@@ -693,6 +713,7 @@ function frame() {
       if (app.sRaw && Math.abs(sRaw / app.sRaw - 1) > 0.18) basis.reset();
       app.sRaw = sRaw;
       app.lm = lm; app.noFace = 0; app.B = basis.update(lm, now / 1000);
+      trackMotion(lm, sRaw, now);
     }
     else if (app.kind !== 'image' && ++app.noFace > 6) { app.lm = null; app.B = null; basis.reset(); }
     if (!lm && app.kind === 'camera') {
@@ -706,19 +727,33 @@ function frame() {
     } else app.lostSince = null;
   }
 
+  // Modo ligero: en los cuadros sin rostro nuevo, adelantamos la base con la velocidad medida (si no, con la
+  // tablet en mano la mica y los rayos del aro quedan donde estaba la cara hace 1–2 cuadros)
+  // Además, con la cara en movimiento compensamos el retraso del filtro (lead): la mica va donde está la
+  // mica en ESTE cuadro y no donde estaba hace ~2 cuadros.
+  if (app.B && app.kind === 'camera' && app.trackT && app.vO && app.Bt) {
+    const lead = (cfg.tracking.lead || 0) * Math.min(1, Math.max(0, ((app.motion || 0) - 0.3) / 0.6));
+    const k = Math.min(0.15, Math.max(0, (now - app.trackT) / 1000) + lead);
+    if (k > 0) app.B = { ...app.Bt, O: [app.Bt.O[0] + app.vO[0] * k, app.Bt.O[1] + app.vO[1] * k, app.Bt.O[2]] };
+    // los landmarks se mueven igual (el detector mide el puente/varillas y la luz con ellos)
+    const dx = app.B.O[0] - app.Bt.O[0], dy = app.B.O[1] - app.Bt.O[1];
+    app.lmP = app.lm && (dx || dy) ? app.lm.map((q) => [q[0] + dx, q[1] + dy, q[2]]) : app.lm;
+  } else app.lmP = app.lm;
+  detector.moving = app.moving && cfg.detect.motionHold;
+
   // Luz + detección de aro (leen la zona de la cara copiada UNA vez a CPU)
-  frameCache.begin(src, W, H, app.lm);
+  frameCache.begin(src, W, H, app.lmP || app.lm);
   const t1 = performance.now();
   if (app.B && app.lm) {
-    detector.updateGeo(app.B, app.lm, cfg, wdt);
+    detector.updateGeo(app.B, app.lmP || app.lm, cfg, wdt);
     // La luz ambiente cambia lento: basta medirla cada 4 cuadros
-    if (app.frameN % 4 === 0 || !light.init) light.update(src, W, H, app.lm, wdt * 4, cfg);
+    if (app.frameN % 4 === 0 || !light.init) light.update(src, W, H, app.lmP || app.lm, wdt * 4, cfg);
     const detectTurn = !app.lite || app.frameN % 3 === 0;
     if (cfg.detect.enabled && detectTurn) {
       const S = cfg.detect.samples;
       if (app.lite) cfg.detect.samples = Math.min(S, 22);
       const td = performance.now();
-      detector.update(src, W, H, app.B, cfg, app.lite ? wdt * 3 : wdt, app.lm);
+      detector.update(src, W, H, app.B, cfg, app.lite ? wdt * 3 : wdt, app.lmP || app.lm);
       app.ms.detectFull = performance.now() - td;
       if (app.cnt) app.cnt.d++;
       cfg.detect.samples = S;
@@ -764,7 +799,7 @@ function frame() {
     app.cnt = { t: 0, d: 0, r: 0 };
     app.perfT = now;
     PERF.textContent = `v${VERSION} · ${app.rates || ''}${app.lite ? ' (ligero)' : ''}${app.hq ? ' (HQ)' : ''}${app.idle ? ' (espera)' : ''} · ${app.W}×${app.H} · track ${app.ms.track.toFixed(1)} · detect ${app.ms.detect.toFixed(1)} · render ${app.ms.render.toFixed(1)} ms · ${tracker.delegate || ''}`
-      + (detector.bridgeRaw ? `\narmazón ${(detector.bridge || 0).toFixed(2)}${detector.bridgeOn ? ' ✓' : ''} (puente ${detector.bridgeRaw.bScore.toFixed(2)} · sienes ${detector.bridgeRaw.temple.toFixed(2)}; prende ${cfg.detect.model === 'catalog' && detector.catalogModel ? cfg.detect.frameOnModel : cfg.detect.frameOn}) · aro ${detector.glassesScore.toFixed(2)}${detector.detected ? ' ✓' : ''} · tinte ${(app.tintA || 0).toFixed(2)}` : '');
+      + (detector.bridgeRaw ? `\narmazón ${(detector.bridge || 0).toFixed(2)}${detector.bridgeOn ? ' ✓' : ''} (puente ${detector.bridgeRaw.bScore.toFixed(2)} · sienes ${detector.bridgeRaw.temple.toFixed(2)}; prende ${cfg.detect.model === 'catalog' && detector.catalogModel ? cfg.detect.frameOnModel : cfg.detect.frameOn}) · aro ${detector.glassesScore.toFixed(2)}${detector.detected ? ' ✓' : ''} · tinte ${(app.tintA || 0).toFixed(2)} · mov ${(app.motion || 0).toFixed(2)}${app.moving ? ' ⏸' : ''} · contraste ×${(detector.cGain || 1).toFixed(2)} · luz cara ${Math.round((light.s.faceLum || 0) * 100)} %` : '');
   }
 }
 

@@ -1,6 +1,6 @@
 // Configuración central. Todo lo ajustable vive aquí y es editable desde el panel de debug.
 import { PAIS } from './pais.js';
-export const VERSION = '0.9.22';
+export const VERSION = '0.9.23';
 // Hoja central de reportes (Apps Script › Implementar › App web). Vacío = sólo se guarda en la tablet.
 export const REMOTE_URL = 'https://script.google.com/macros/s/AKfycbyPvqpy4w7FGJdoeyv9uiuFAWJc5VqALXZBugLimZMUqeIU2FZ81lEhLA3s1xzhMQ4/exec';
 
@@ -90,6 +90,9 @@ export const DEFAULTS = {
     frameOn: 3.0,
     frameOff: 2.2, frameOnModel: 2.2, frameOffModel: 1.6, frameTau: 0.9,
     lock: false,
+    // Tablet en mano / poca luz (17-dic, comentarios de Chile)
+    autoContrast: true, maxContrastGain: 3, // estira el contraste de la zona de ojos con poca luz
+    motionHold: true, moveOn: 0.9, moveOff: 0.5, // anchos de ojos/s: arriba de esto no se mide (imagen barrida)
   },
   // Forma base en unidades locales (1 = distancia entre comisuras externas ≈ 9 cm)
   // Modo catálogo (kiosko): forma exacta por modelo
@@ -102,7 +105,8 @@ export const DEFAULTS = {
     turnCalib: true, turnMinYaw: 15, turnMaxYaw: 50, turnFrames: 60, turnPrior: 1 },
   guide: { enabled: true, minRel: 0.12, maxRel: 0.4, centerTol: 0.15, delaySec: 0.8, idleSec: 6, idleTrackHz: 5 },
   prior: { cx: 0.37, cy: 0.0, a: 0.27, b: 0.2, n: 2.6 },
-  tracking: { minCutoff: 1.5, beta: 0.8, dCutoff: 1.0 },
+  // beta 3 (antes 0.8) + lead 40 ms: con la tablet en mano la mica ya no se queda atrás (banco 17-dic: desfase 8 % → 3 %)
+  tracking: { minCutoff: 1.5, beta: 3, dCutoff: 1.0, lead: 0.04 }, // lead (s): adelanto de la mica con la cara en movimiento
   view: { mirror: true, showTint: true, zoom: 1.3 }, // zoom: la persona se para más lejos → menos deformación de gran angular
   debug: {
     panel: false, hud: true,
@@ -147,7 +151,7 @@ export const PRESETS = PAIS.presets.map((id) => ALL_PRESETS.find((p) => p.id ===
 export const isPolarized = (p) => p?.group === 'Polarizadas';
 { const p = PRESETS.find((x) => x.id === PAIS.defaultPreset) || PRESETS[0]; DEFAULTS.lens.preset = p.id; DEFAULTS.lens.color = p.color; }
 
-const KEY = 'vto-micas:config:v20' + (PAIS.id === 'mx' ? '' : ':' + PAIS.id); // config separada por país
+const KEY = 'vto-micas:config:v21' + (PAIS.id === 'mx' ? '' : ':' + PAIS.id); // config separada por país
 
 export function merge(base, over) {
   if (!over || typeof over !== 'object') return base;
