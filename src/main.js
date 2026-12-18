@@ -471,7 +471,21 @@ function setSource(el, kind) {
   applyView();
 }
 
+// Modo ahorro (batería): tras ecoSec sin nadie, la cámara baja a 640 px y 15 cuadros/s y el rostro se busca 2 veces
+// por segundo. Al aparecer alguien vuelve a la calidad normal (tarda ~½ s). La pantalla de espera se sigue viendo igual.
+function stepEco(now) {
+  const g = cfg.guide, track = app.stream?.getVideoTracks()[0];
+  if (app.kind !== 'camera' || !track || !g.ecoSec) { app.eco = false; return; }
+  const want = !app.lm && app.idle && app.noFaceSince != null && now - app.noFaceSince > g.ecoSec * 1000 && !tuner.on;
+  if (want === !!app.eco) return;
+  app.eco = want;
+  const px = want ? g.ecoPx : CAM_TIERS[app.camTier ?? 0];
+  track.applyConstraints({ width: { ideal: px }, height: { ideal: px }, frameRate: { ideal: want ? g.ecoFps : 30 } })
+    .then(() => { if (!want) applyZoom(track); }).catch(() => {});
+}
+
 function stopCamera() {
+  app.eco = false;
   app.stream?.getTracks().forEach((t) => t.stop());
   app.stream = null;
 }
@@ -745,7 +759,8 @@ function frame() {
   if (app.hq && app.lite) { app.hq = false; cfg.detect.rays = DEFAULTS_DETECT.rays; cfg.detect.samples = DEFAULTS_DETECT.samples; }
   let trackTurn = !app.lite || app.frameN % 3 !== 0 || !app.lm; // ligero: 2 de cada 3 cuadros rostro, 1 de 3 aro
   // Pantalla de espera: buscar caras sólo ~5 veces por segundo (la tablet no se calienta en jornadas largas)
-  if (app.idle && !app.lm) { trackTurn = now - (app.idleTrackT || 0) >= 1000 / cfg.guide.idleTrackHz; if (trackTurn) app.idleTrackT = now; }
+  if (app.idle && !app.lm) { trackTurn = now - (app.idleTrackT || 0) >= 1000 / (app.eco ? cfg.guide.ecoTrackHz : cfg.guide.idleTrackHz); if (trackTurn) app.idleTrackT = now; }
+  stepEco(now);
   if (!app.paused && isNew && trackTurn && tracker.landmarker) {
     app.tries++;
     const t0 = performance.now();

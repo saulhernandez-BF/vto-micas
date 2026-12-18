@@ -103,7 +103,8 @@ export const DEFAULTS = {
     // (Rivers → Gretchen / Gabriela; Rivers quedaba 6.º con diferencias de 0.02). Auto pinta con el contorno detectado.
     autoRecognize: false, autoMinEvals: 6, autoMaxScore: 0.15, autoMargin: 0.02, autoMinConf: 0.35,
     turnCalib: true, turnMinYaw: 15, turnMaxYaw: 50, turnFrames: 60, turnPrior: 1 },
-  guide: { enabled: true, minRel: 0.12, maxRel: 0.4, centerTol: 0.15, delaySec: 0.8, idleSec: 6, idleTrackHz: 5 },
+  // ecoSec: tras ese tiempo sin nadie, modo ahorro (cámara a ecoPx y ecoFps, rostro ecoTrackHz veces por segundo)
+  guide: { enabled: true, minRel: 0.12, maxRel: 0.4, centerTol: 0.15, delaySec: 0.8, idleSec: 6, idleTrackHz: 5, ecoSec: 120, ecoPx: 640, ecoFps: 15, ecoTrackHz: 2 },
   prior: { cx: 0.37, cy: 0.0, a: 0.27, b: 0.2, n: 2.6 },
   // beta 3 (antes 0.8) + lead 40 ms: con la tablet en mano la mica ya no se queda atrás (banco 17-dic: desfase 8 % → 3 %)
   tracking: { minCutoff: 1.5, beta: 3, betaRest: 0.8, dCutoff: 1.0, lead: 0.04 }, // beta: en movimiento; betaRest: cara quieta // lead (s): adelanto de la mica con la cara en movimiento
