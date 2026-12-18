@@ -66,5 +66,14 @@ export function median(arr, n = arr.length) {
  */
 export function lensPt(B, u, v) {
   const g = B.geo || { w0: 0.05, tp: 0, tw: 0 };
-  return toImg(B, u, v, g.w0 + v * g.tp - Math.abs(u) * g.tw);
+  const w = g.w0 + v * g.tp - Math.abs(u) * g.tw;
+  const q = toImg(B, u, v, w);
+  // Perspectiva: la mica está ~2.5 cm más cerca de la cámara que los ojos. A 30–35 cm del iPad eso la agranda
+  // ~10 % y la aleja del centro de la imagen (en foto de estudio, tomada de lejos, casi nada). F = distancia focal
+  // en px; F / s = distancia a la cara en "anchos de ojos". Sin esto, los ajustes por modelo sólo servían a una distancia.
+  if (g.F) {
+    const m = Math.min(1.3, Math.max(1, g.F / Math.max(g.F * 0.25, g.F - w * B.s)));
+    q[0] = g.cx + (q[0] - g.cx) * m; q[1] = g.cy + (q[1] - g.cy) * m;
+  }
+  return q;
 }

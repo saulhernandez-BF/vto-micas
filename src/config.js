@@ -1,13 +1,13 @@
 // Configuración central. Todo lo ajustable vive aquí y es editable desde el panel de debug.
 import { PAIS } from './pais.js';
-export const VERSION = '0.9.25';
+export const VERSION = '0.9.26';
 // Hoja central de reportes (Apps Script › Implementar › App web). Vacío = sólo se guarda en la tablet.
 export const REMOTE_URL = 'https://script.google.com/macros/s/AKfycbyPvqpy4w7FGJdoeyv9uiuFAWJc5VqALXZBugLimZMUqeIU2FZ81lEhLA3s1xzhMQ4/exec';
 
 export const DEFAULTS = {
   lens: {
     preset: 'celestun',
-    polGlare: 0.3,     // polarizadas: fracción de reflejos que pasa (0 = sin reflejos)
+    polGlare: 0.55,    // polarizadas: fracción de reflejos reales que se conserva (antes 0.3: se veían planas, como calcomanía)
     color: '#e8becd',
     density: 1,        // 0 = transparente, 1 = color pleno
     gradient: 0,         // cuánto se aclara hacia abajo
@@ -81,6 +81,9 @@ export const DEFAULTS = {
     lensDepthAuto: true,   // profundidad desde el puente nasal (landmark 168)
     lensDepthOffset: 0.2,  // extra delante del puente (calibrado con Zul a yaw 46°; compensa que el z de MediaPipe viene comprimido)
     pantoDeg: 5.5,         // inclinación pantoscópica típica
+    // Distancia focal / lado largo del video (perspectiva de la mica). 'auto' = por equipo: iPad mini 6/7 gran
+    // angular (122° en diagonal) ≈ 0.35; iPad mini 4/5 y Mac ≈ 0.85; 0 = sin perspectiva.
+    focalNorm: 'auto',
     wrapDeg: 13.5,           // curvatura del frente hacia la sien
     procWidth: 360,
     renderWithoutGlasses: false, // sin lentes detectados no se pinta mica
@@ -119,6 +122,7 @@ export const DEFAULTS = {
 // Micas reales de Ben & Frank. "color" = transmitancia medida por canal (se aplica con multiply):
 //  - Polarizadas (25-nov, tienda): promedio de (a) foto en mesa de luz, al cuadrado (sobre la cara la piel bajo la mica
 //    también recibe la luz filtrada: doble paso) y (b) medición en vivo sobre la cara (piel bajo la mica ÷ mejilla, sin reflejos).
+//  - Gris aclarado 18-dic (#282b36 → #303441): en 69 fotos de B&F la gris real deja ver el ojo (brillo mica/piel 0.10; la nuestra 0.075).
 //  - Entintadas: foto de la mica sobre fondo gris ÷ fondo (tabla de colores de Zul).
 // color = transmitancia medida (lo que se pinta sobre la mica); swatch = círculo de la UI, derivado del color medido
 // (fotoentintadas como mica más gruesa para que se lea el tono; polarizadas un poco más luminosas).
@@ -131,7 +135,7 @@ export const PHOTO_TARGETS = { cafe: '#c49993', gris: '#64686c' };
 const ALL_PRESETS = [
   { id: 'pol-verde', group: 'Polarizadas', name: 'Verde', color: '#3d453f', swatch: '#576059', density: 1, gradient: 0, mirror: 0 },
   { id: 'pol-cafe', group: 'Polarizadas', name: 'Café', color: '#89675b', swatch: '#927165', density: 1, gradient: 0, mirror: 0 },
-  { id: 'pol-gris', group: 'Polarizadas', name: 'Gris', color: '#282b36', swatch: '#464956', density: 1, gradient: 0, mirror: 0 },
+  { id: 'pol-gris', group: 'Polarizadas', name: 'Gris', color: '#303441', swatch: '#535767', density: 1, gradient: 0, mirror: 0 },
   { id: 'pol-azul', group: 'Polarizadas', name: 'Azul', color: '#2e3541', swatch: '#4D5562', density: 1, gradient: 0, mirror: 0 },
   // Fotoentintadas (interior): medidas en tienda 25-nov de fotos de las micas reales sobre hoja blanca (mica ÷ hoja)
   // y validadas en vivo por Zul sobre el armazón demo.
@@ -152,7 +156,7 @@ export const PRESETS = PAIS.presets.map((id) => ALL_PRESETS.find((p) => p.id ===
 export const isPolarized = (p) => p?.group === 'Polarizadas';
 { const p = PRESETS.find((x) => x.id === PAIS.defaultPreset) || PRESETS[0]; DEFAULTS.lens.preset = p.id; DEFAULTS.lens.color = p.color; }
 
-const KEY = 'vto-micas:config:v22' + (PAIS.id === 'mx' ? '' : ':' + PAIS.id); // config separada por país
+const KEY = 'vto-micas:config:v23' + (PAIS.id === 'mx' ? '' : ':' + PAIS.id); // config separada por país
 
 export function merge(base, over) {
   if (!over || typeof over !== 'object') return base;

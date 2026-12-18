@@ -671,6 +671,18 @@ try {
   localStorage.setItem(k, JSON.stringify(l.slice(-200)));
 } catch {}
 
+// Distancia focal en px del video (perspectiva de la mica, ver lensPt). Sólo con cámara: en foto no se sabe.
+function focalPx(W, H) {
+  let f = cfg.detect.focalNorm;
+  if (f === 'auto') {
+    if (app.kind !== 'camera') return 0;
+    const ua = navigator.userAgent, ipad = /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+    const sw = Math.min(screen.width, screen.height);
+    f = ipad && sw === 744 ? 0.35 : 0.85; // iPad mini 6/7: gran angular de 122°; mini 4/5, Mac y otros: ~70°
+  }
+  return Number(f) > 0 ? Number(f) * Math.max(W, H) * (app.kind === 'camera' ? app.hwZoom || 1 : 1) : 0; // el zoom de cámara alarga la focal
+}
+
 function trackMotion(lm, s, now) {
   const O = [(lm[33][0] + lm[263][0]) / 2, (lm[33][1] + lm[263][1]) / 2];
   app.Bt = app.B; app.trackT = now;
@@ -806,6 +818,8 @@ function frame() {
   const t1 = performance.now();
   if (app.B && app.lm) {
     detector.updateGeo(app.B, app.lmP || app.lm, cfg, wdt);
+    const F = focalPx(W, H);
+    if (F && app.B.geo) Object.assign(app.B.geo, { F, cx: W / 2, cy: H / 2 });
     // La luz ambiente cambia lento: basta medirla cada 4 cuadros
     if (app.frameN % 4 === 0 || !light.init) light.update(src, W, H, app.lmP || app.lm, wdt * 4, cfg);
     const detectTurn = !app.lite || app.frameN % 3 === 0;

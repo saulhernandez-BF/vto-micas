@@ -4,9 +4,9 @@
 // (hoja central o JSON) para integrarlo a catalog/models.json → así llega a todas las tiendas.
 import { send, remoteEnabled } from './remote.js';
 
-// v2: desde que los ajustes de la primera vuelta en tienda viven en catalog/models.json. Los ajustes
-// locales viejos (v1) se ignoran para que no tapen los del catálogo.
-const KEY = 'vto-micas:tune:v2';
+// v3 (v0.9.26): el probador ya calcula la perspectiva (la mica más cerca de la cámara se ve más grande); los
+// ajustes locales hechos antes la traían metida en k, así que se ignoran (los del catálogo ya se convirtieron).
+const KEY = 'vto-micas:tune:v3';
 
 export function loadTunes() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
 function saveTunes(t) { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch {} }
@@ -181,7 +181,7 @@ export class Tuner {
   async export() {
     this.flushEv();
     const rows = this.rows();
-    const text = JSON.stringify({ app: 'vto-micas', kind: 'tune', exported: new Date().toISOString(), models: rows }, null, 1);
+    const text = JSON.stringify({ app: 'vto-micas', kind: 'tune', persp: true, exported: new Date().toISOString(), models: rows }, null, 1);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     a.download = `vto-micas-ajustes-${new Date().toISOString().slice(0, 10)}.json`; a.click();

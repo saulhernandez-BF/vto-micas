@@ -465,3 +465,13 @@ certs/                Certificado HTTPS local (ignorado por git, NUNCA subir)
 **Siguientes pasos posibles**
 - Si va lento en Android: mover la detección de aro a un Web Worker.
 - Control remoto o ajustes por tienda desde la hoja central.
+
+## Perspectiva y ajustes por modelo (v0.9.26, 18-dic-2026)
+
+La mica está ~2.5 cm más cerca de la cámara que los ojos. A 30–35 cm del iPad eso la agranda ~10 % y la aleja del
+centro de la imagen. Antes el probador no lo calculaba y los ajustes de tienda (`tune`) lo compensaban a una sola
+distancia. Ahora `lensPt` (src/math.js) aplica la perspectiva con la focal del equipo (`detect.focalNorm`: 'auto' =
+0.35 × lado largo del video en iPad mini 6/7, 0.85 en mini 4/5 y Mac). Validado con 69 fotos de personas con lentes
+de sol de los sitios MX/CL/CO: el plano del modelo sin ajustes calza mejor (coincidencia 0.89) que con los ajustes de
+tienda (0.78), así que `tools/catalogo/perspectiva.py` los movió a `tuneTienda` / `tunesTienda`. Los archivos de
+ajustes de antes de v0.9.26 ya no se aceptan en `apply_tunes.py`; los nuevos se exportan con `persp: true`.

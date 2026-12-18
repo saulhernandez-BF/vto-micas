@@ -23,7 +23,12 @@ def main():
     src = sys.argv[1]
     reset = set()
     if '--reset' in sys.argv: reset = {x.strip() for x in sys.argv[sys.argv.index('--reset') + 1].split(',') if x.strip()}
-    rows = json.load(open(src, encoding='utf-8'))['models']
+    J = json.load(open(src, encoding='utf-8')); rows = J['models']
+    # Ajustes exportados antes de v0.9.26 (sin "persp") traían metida la perspectiva de la tablet; con la perspectiva
+    # calculada ya no sirven (ver perspectiva.py). Sólo se aceptan ajustes hechos desde v0.9.26.
+    if not J.get('persp'):
+        sys.exit('Este archivo es de antes de v0.9.26 (sin perspectiva): sus ajustes ya no aplican. Vuelve a ajustar en tienda.')
+    persp = 1
     D = json.load(open(CAT, encoding='utf-8'))
     ex = excluded()
     before = len(D['models'])
@@ -38,8 +43,8 @@ def main():
         mid, talla = r['id'], r.get('talla') or ''
         m = by.get(mid)
         if not m or mid in reset or r.get('status') != 'listo': continue
-        t = {'k': round(r.get('k', 1), 4), 'dy': r.get('dy', 0), 'dbx': r.get('dbx', 0)}
-        nondefault = t['k'] != 1 or t['dy'] or t['dbx']
+        t = {'k': round(r.get('k', 1) / persp, 4), 'dy': r.get('dy', 0), 'dbx': r.get('dbx', 0)}
+        nondefault = abs(t['k'] - 1) > 1e-4 or t['dy'] or t['dbx']
         if talla:
             if nondefault: m.setdefault('tunes', {})[talla] = t
             else: m.get('tunes', {}).pop(talla, None)
