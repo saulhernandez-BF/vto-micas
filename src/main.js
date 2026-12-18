@@ -588,6 +588,7 @@ const noteEl = document.getElementById('note');
 try { noteEl.value = localStorage.getItem('vto-micas:note') || ''; } catch {}
 noteEl.addEventListener('input', () => { try { localStorage.setItem('vto-micas:note', noteEl.value); } catch {} });
 
+addEventListener('pointerdown', () => { app.touchAt = performance.now(); }, { passive: true, capture: true });
 $('btn-cam').onclick = startCamera;
 $('file').onchange = (e) => e.target.files[0] && loadFile(e.target.files[0]);
 // ───────────────────────── Antes / después: mientras se mantiene oprimido no hay tinte; al soltar regresa
@@ -793,7 +794,11 @@ function frame() {
       if (now - app.lostSince > cfg.catalog.lostResetSec * 1000) { // nuevo cliente
         if (cfg.lens.outdoor) setOutdoor(false);
         if (detector.autoModel || matcher.evals) clearAuto();
-        if (cfg.catalog.resetModelOnLost && cfg.catalog.modelId && !tuner.on) selectModel('');
+        // El modelo elegido sólo se olvida si de verdad se fue el cliente: mientras alguien toca la pantalla (elige
+        // color, sostiene la tablet) o la cara falta pocos segundos, se conserva. Antes bastaban 3 s sin rostro:
+        // en Chile, al cambiar de polarizado, la cara salía de cuadro y el probador regresaba a Auto.
+        const gone = now - app.lostSince > cfg.catalog.modelResetSec * 1000 && performance.now() - (app.touchAt || -1e9) > cfg.catalog.modelResetSec * 1000;
+        if (cfg.catalog.resetModelOnLost && cfg.catalog.modelId && !tuner.on) { if (gone) selectModel(''); }
         else if (detector.tpl.frames || detector.fitter.iters) detector.reset();
       }
     } else app.lostSince = null;
