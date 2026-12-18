@@ -25,6 +25,7 @@ export class Kiosk {
     this.wake();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.wake(); });
     const fs = () => {
+      this.wake(); // Safari puede negar el Wake Lock sin un toque: lo reintentamos con cada toque
       const d = document.documentElement;
       if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
       else if (d.webkitRequestFullscreen && !document.webkitFullscreenElement) try { d.webkitRequestFullscreen(); } catch {}
@@ -39,7 +40,7 @@ export class Kiosk {
 
   async wake() {
     try { if ('wakeLock' in navigator && !this.lock) { this.lock = await navigator.wakeLock.request('screen'); this.lock.addEventListener('release', () => (this.lock = null)); } }
-    catch (e) { console.warn('[kiosk] wakeLock', e.message); }
+    catch (e) { this.lockErr = e.name || 'error'; console.warn('[kiosk] wakeLock', e.message); }
   }
 
   async watchdog() {

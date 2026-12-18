@@ -139,7 +139,7 @@ function snapshot() {
 
 function onConfigChange() {
   saveConfig(cfg);
-  basis.configure(cfg.tracking);
+  basis.configure({ ...cfg.tracking, beta: app.moving ? cfg.tracking.beta : cfg.tracking.betaRest ?? cfg.tracking.beta });
   applyView();
   renderSwatches();
 }
@@ -163,7 +163,7 @@ const debug = new Debug(cfg, {
   resetShape: () => { detector.reset(); toast('Forma reiniciada'); },
   resetDefaults: () => { resetConfig(cfg); debug.refresh(); detector.reset(); onConfigChange(); toast('Valores por defecto'); },
 });
-basis.configure(cfg.tracking);
+basis.configure({ ...cfg.tracking, beta: app.moving ? cfg.tracking.beta : cfg.tracking.betaRest ?? cfg.tracking.beta });
 
 // ───────────────────────── Micas (UI de producto — Figma: Polarizadas | Entintadas)
 function renderSwatches() {
@@ -645,7 +645,7 @@ const tele = {
     const o = { equipo, sistema: os ? (ipad ? 'iPadOS ' : '') + os : '', fps: f && secs > 5 ? Math.round((10 * f) / secs) / 10 : '',
       ms: f ? Math.round(this.work / f) : '', ligero: pct(this.lite, f), luz: this.face ? Math.round((100 * this.lum) / this.face) : '',
       movimiento: pct(this.mov, this.face), rostro: pct(this.face, f), delegado: tracker.delegate || '',
-      wakelock: !('wakeLock' in navigator) ? 'no soportado' : kiosk.lock ? 'activo' : 'inactivo', cargas_24h: cargas };
+      wakelock: !kiosk.on ? 'sin kiosko' : !('wakeLock' in navigator) ? 'no soportado' : kiosk.lock ? 'activo' : 'inactivo' + (kiosk.lockErr ? ' (' + kiosk.lockErr + ')' : ''), cargas_24h: cargas };
     Object.assign(this, { t0: performance.now(), frames: 0, lite: 0, work: 0, face: 0, lum: 0, mov: 0 });
     return o;
   },
@@ -659,19 +659,31 @@ try {
 
 function trackMotion(lm, s, now) {
   const O = [(lm[33][0] + lm[263][0]) / 2, (lm[33][1] + lm[263][1]) / 2];
-  const p = app.mPrev;
-  app.mPrev = { O, s, t: now };
   app.Bt = app.B; app.trackT = now;
-  if (!p || now - p.t > 250 || now <= p.t) { app.motion = 0; app.vO = null; app.moving = false; return; }
+  // Historial corto: la velocidad se mide contra la posición de hace ~80 ms, no contra el cuadro anterior (moveWin).
+  // Cuadro a cuadro, el temblor normal de los landmarks (±1 px con una cara real) parecía movimiento rápido y el
+  // probador creía que la cara se movía TODO el tiempo (v0.9.23–0.9.24: 65–96 % en tienda) → la mica temblaba.
+  const h = (app.mHist ||= []);
+  if (h.length && now - h[h.length - 1].t > 250) h.length = 0; // se perdió la cara
+  h.push({ O, s, t: now });
+  const win = (cfg.detect.moveWin ?? 0.08) * 1000;
+  while (h.length > 2 && now - h[1].t >= win) h.shift();
+  const p = h[0];
+  if (h.length < 2 || now - p.t < win / 2) { app.motion = 0; app.vO = null; app.moving = false; return; }
   const dt = (now - p.t) / 1000;
   const vx = (O[0] - p.O[0]) / dt, vy = (O[1] - p.O[1]) / dt;
-  const v = (Math.hypot(vx, vy) + Math.abs(s - p.s) / dt * 1.5) / Math.max(20, s);
-  app.motion = v > (app.motion || 0) ? v : app.motion + (v - app.motion) * Math.min(1, dt / 0.25);
-  const a = Math.min(1, dt / 0.08);
-  app.vO = app.vO ? [app.vO[0] + (vx - app.vO[0]) * a, app.vO[1] + (vy - app.vO[1]) * a] : [vx, vy];
-  const d = cfg.detect;
+  const v = (Math.hypot(vx, vy) + Math.abs(s - p.s) / dt) / Math.max(20, s);
+  const fdt = app.mLastT ? Math.min(0.2, (now - app.mLastT) / 1000) : 0.033; app.mLastT = now;
+  app.motion = (app.motion || 0) + (v - (app.motion || 0)) * Math.min(1, fdt / (v > (app.motion || 0) ? 0.06 : 0.25));
+  // Velocidad para adelantar la mica: cuadro a cuadro, suavizada ~80 ms (la de la ventana llega atrasada)
+  const q = h[h.length - 2], qd = (now - q.t) / 1000;
+  if (qd > 0) { const ix = (O[0] - q.O[0]) / qd, iy = (O[1] - q.O[1]) / qd, k = Math.min(1, qd / 0.08);
+    app.vO = app.vO ? [app.vO[0] + (ix - app.vO[0]) * k, app.vO[1] + (iy - app.vO[1]) * k] : [vx, vy]; }
+  const d = cfg.detect, was = app.moving;
   if (!app.moving && app.motion > d.moveOn) app.moving = true;
   else if (app.moving && app.motion < d.moveOff) app.moving = false;
+  // Filtro de la cabeza: suave en reposo (beta 0.8), ágil sólo cuando la cara se mueve de verdad
+  if (was !== app.moving) basis.configure({ ...cfg.tracking, beta: app.moving ? cfg.tracking.beta : cfg.tracking.betaRest ?? cfg.tracking.beta });
 }
 
 function frame() {
@@ -765,8 +777,8 @@ function frame() {
   // Además, con la cara en movimiento compensamos el retraso del filtro (lead): la mica va donde está la
   // mica en ESTE cuadro y no donde estaba hace ~2 cuadros.
   if (app.B && app.kind === 'camera' && app.trackT && app.vO && app.Bt) {
-    const lead = (cfg.tracking.lead || 0) * Math.min(1, Math.max(0, ((app.motion || 0) - 0.3) / 0.6));
-    const k = Math.min(0.15, Math.max(0, (now - app.trackT) / 1000) + lead);
+    const lead = app.moving ? cfg.tracking.lead || 0 : 0; // sólo con movimiento real (en reposo el adelanto amplificaba el temblor)
+    const k = app.moving ? Math.min(0.15, Math.max(0, (now - app.trackT) / 1000) + lead) : 0; // en reposo no se predice (sólo sumaría ruido)
     if (k > 0) app.B = { ...app.Bt, O: [app.Bt.O[0] + app.vO[0] * k, app.Bt.O[1] + app.vO[1] * k, app.Bt.O[2]] };
     // los landmarks se mueven igual (el detector mide el puente/varillas y la luz con ellos)
     const dx = app.B.O[0] - app.Bt.O[0], dy = app.B.O[1] - app.Bt.O[1];
